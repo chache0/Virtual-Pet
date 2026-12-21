@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Holiday Pet Gacha Game</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Google Fonts: Fredoka & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --common: #616161;
+      --rare: #1e88e5;
+      --legendary: #ef6c00;
+      --secret: #8e24aa;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(180deg, #0b1938 0%, #162a57 45%, #1e3568 100%);
+      color: #1f2937;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.6s ease;
+    }
+
+    .font-display { font-family: 'Fredoka', sans-serif; }
+
+    /* Background Snow Canvas & Foreground VFX Particle Canvas */
+    #snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+    #vfx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* Low Health Vignette */
+    #low-hp-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0;
+      box-shadow: inset 0 0 110px 30px rgba(220, 38, 38, 0.55);
+      transition: opacity 0.4s ease;
+    }
+    #low-hp-vignette.active {
+      opacity: 1;
+      animation: vignettePulse 1.1s ease-in-out infinite;
+    }
+    @keyframes vignettePulse {
+      0%, 100% { box-shadow: inset 0 0 90px 22px rgba(220, 38, 38, 0.45); }
+      50% { box-shadow: inset 0 0 130px 42px rgba(220, 38, 38, 0.72); }
+    }
+
+    /* Day/Night Sweep Overlay */
+    #day-night-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 35;
+      opacity: 0;
+      background: radial-gradient(circle at 50% 25%, rgba(251, 191, 36, 0.35), rgba(15, 23, 42, 0.78));
+    }
+    #day-night-overlay.sweep {
+      animation: dayNightSweep 0.95s ease-in-out forwards;
+    }
+    @keyframes dayNightSweep {
+      0% { opacity: 0; }
+      35% { opacity: 0.92; }
+      70% { opacity: 0.75; }
+      100% { opacity: 0; }
+    }
+
+    #sun-moon-arc {
+      position: fixed;
+      top: 18%;
+      left: -80px;
+      font-size: 3.5rem;
+      pointer-events: none;
+      z-index: 36;
+      opacity: 0;
+      filter: drop-shadow(0 0 18px rgba(253, 224, 71, 0.8));
+    }
+    #sun-moon-arc.sweep {
+      animation: arcMove 0.95s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+    }
+    @keyframes arcMove {
+      0% { left: -60px; top: 34%; opacity: 0; transform: scale(0.7) rotate(-25deg); }
+      25% { opacity: 1; }
+      50% { left: 48%; top: 10%; opacity: 1; transform: scale(1.18) rotate(0deg); }
+      75% { opacity: 1; }
+      100% { left: 108%; top: 34%; opacity: 0; transform: scale(0.7) rotate(25deg); }
+    }
+
+    .glass-card {
+      background: rgba(255, 253, 248, 0.96);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 12px 32px rgba(5, 12, 30, 0.35);
+    }
+
+    .btn-pop {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.25);
+    }
+    .btn-pop:hover:not(:disabled) {
+      transform: translateY(-1px);
+      filter: brightness(1.06);
+    }
+    .btn-pop:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.25);
+    }
+    .btn-pop:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(0.45);
+    }
+
+    /* Pet Stage Animations */
+    @keyframes petBob {
+      0%, 100% { transform: translateY(0px) scale(1, 1); }
+      50% { transform: translateY(-7px) scale(1.015, 0.99); }
+    }
+    .pet-idle {
+      animation: petBob 2.6s ease-in-out infinite;
+      transform-origin: center bottom;
+    }
+    .pet-depressed {
+      filter: saturate(0.55) brightness(0.92);
+      transform: translateY(6px) rotate(-3deg);
+      animation: petDroop 3.2s ease-in-out infinite;
+    }
+    @keyframes petDroop {
+      0%, 100% { transform: translateY(6px) rotate(-3deg); }
+      50% { transform: translateY(10px) rotate(-1deg); }
+    }
+    .pet-low-hp {
+      animation: petTremble 0.35s linear infinite;
+    }
+    @keyframes petTremble {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-2px, 1px); }
+      50% { transform: translate(2px, -1px); }
+      75% { transform: translate(-1px, -1px); }
+    }
+
+    /* Action React Animations */
+    @keyframes animChomp {
+      0% { transform: scale(1) translateY(0); }
+      20% { transform: scale(1.12, 0.88) translateY(6px); }
+      40% { transform: scale(0.95, 1.08) translateY(-10px); }
+      60% { transform: scale(1.1, 0.9) translateY(4px); }
+      80% { transform: scale(0.98, 1.04) translateY(-4px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+    .act-chomp { animation: animChomp 0.6s ease-in-out; }
+
+    @keyframes animGulp {
+      0% { transform: scale(1) translateY(0); }
+      30% { transform: scale(1.08, 0.92) translateY(4px) rotate(-4deg); }
+      55% { transform: scale(0.94, 1.12) translateY(-8px) rotate(4deg); }
+      80% { transform: scale(1.04, 0.96) translateY(2px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+    .act-gulp { animation: animGulp 0.6s ease-in-out; }
+
+    @keyframes animJumpSpin {
+      0% { transform: translateY(0) scale(1) rotate(0deg); }
+      25% { transform: translateY(6px) scale(1.12, 0.86) rotate(0deg); }
+      55% { transform: translateY(-42px) scale(0.96, 1.1) rotate(360deg); }
+      80% { transform: translateY(4px) scale(1.08, 0.92) rotate(360deg); }
+      100% { transform: translateY(0) scale(1) rotate(360deg); }
+    }
+    .act-play { animation: animJumpSpin 0.72s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes animSpecial {
+      0% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+      20% { transform: scale(0.88) rotate(-8deg); filter: brightness(1.3); }
+      45% { transform: scale(1.22) translateY(-18px) rotate(8deg); filter: brightness(1.55) drop-shadow(0 0 24px gold); }
+      70% { transform: scale(1.1) translateY(-8px) rotate(-5deg); filter: brightness(1.25); }
+      100% { transform: scale(1) rotate(0deg); filter: brightness(1); }
+    }
+    .act-special { animation: animSpecial 0.85s ease-in-out; }
+
+    @keyframes animTap {
+      0% { transform: scale(1); }
+      30% { transform: scale(1.14, 0.86); }
+      60% { transform: scale(0.94, 1.1) translateY(-10px); }
+      100% { transform: scale(1); }
+    }
+    .act-tap { animation: animTap 0.4s ease-out; }
+
+    @keyframes animFaint {
+      0% { transform: rotate(0deg) translateY(0); opacity: 1; }
+      40% { transform: rotate(-18deg) translateY(-6px); opacity: 0.9; }
+      100% { transform: rotate(-92deg) translateY(24px) scale(0.9); opacity: 0.45; filter: grayscale(0.9); }
+    }
+    .act-faint {
+      animation: animFaint 0.95s ease-in forwards;
+      transform-origin: center bottom;
+    }
+
+    /* Shield Rings */
+    .shield-ring {
+      position: absolute;
+      border-radius: 9999px;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+    @keyframes ringSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .ring-food {
+      inset: 6px;
+      border: 3px dashed rgba(251, 146, 60, 0.9);
+      box-shadow: 0 0 18px rgba(251, 146, 60, 0.45);
+      animation: ringSpin 11s linear infinite;
+    }
+    .ring-water {
+      inset: 16px;
+      border: 3px dotted rgba(56, 189, 248, 0.92);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      animation: ringSpin 9s linear infinite reverse;
+    }
+    .ring-happy {
+      inset: 26px;
+      border: 2.5px solid rgba(74, 222, 128, 0.85);
+      box-shadow: 0 0 16px rgba(74, 222, 128, 0.4);
+    }
+
+    /* Floating Stat Delta Popups */
+    @keyframes floatPopup {
+      0% { transform: translate(-50%, 0) scale(0.75); opacity: 0; }
+      18% { transform: translate(-50%, -12px) scale(1.12); opacity: 1; }
+      100% { transform: translate(-50%, -68px) scale(0.98); opacity: 0; }
+    }
+    .stat-popup {
+      position: absolute;
+      pointer-events: none;
+      font-family: 'Fredoka', sans-serif;
+      font-weight: 700;
+      font-size: 1.05rem;
+      white-space: nowrap;
+      text-shadow: 0 2px 4px rgba(15, 23, 42, 0.35), 0 0 2px #fff;
+      animation: floatPopup 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 45;
+    }
+
+    /* Raincloud for Depressed Mood */
+    @keyframes cloudFloat {
+      0%, 100% { transform: translateX(-50%) translateY(0); }
+      50% { transform: translateX(-50%) translateY(-4px); }
+    }
+    .rain-cloud {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      animation: cloudFloat 2.4s ease-in-out infinite;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* Skill Banner */
+    @keyframes skillBannerPop {
+      0% { opacity: 0; transform: translate(-50%, 16px) scale(0.8); }
+      18% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+      82% { opacity: 1; transform: translate(-50%, -4px) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+    }
+    .skill-banner {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      animation: skillBannerPop 1.85s ease forwards;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    /* Capsule Shake / Glow Animations */
+    @keyframes capsuleShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      20% { transform: rotate(-16deg) scale(1.06); }
+      40% { transform: rotate(16deg) scale(1.06); }
+      60% { transform: rotate(-12deg) scale(1.1); }
+      80% { transform: rotate(12deg) scale(1.1); }
+    }
+    .capsule-shake { animation: capsuleShake 0.4s ease-in-out infinite; }
+
+    @keyframes auraPulse {
+      0%, 100% { box-shadow: 0 0 28px rgba(250, 204, 21, 0.7), 0 0 60px rgba(142, 36, 170, 0.55); transform: scale(1.04); }
+      50% { box-shadow: 0 0 60px rgba(250, 204, 21, 1), 0 0 110px rgba(30, 136, 229, 0.85); transform: scale(1.14); }
+    }
+    .capsule-glow { animation: auraPulse 0.48s ease-in-out infinite; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.55); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .secret-shimmer {
+      background: linear-gradient(120deg, #8e24aa, #e91e63, #ff9800, #1e88e5, #8e24aa);
+      background-size: 300% 300%;
+      animation: shimmer 3s linear infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .silhouette svg { filter: brightness(0) opacity(0.22); }
+
+    /* Festive Twinkling Fairy Lights along top */
+    .fairy-lights {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 28px;
+      display: flex;
+      justify-content: space-around;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 25;
+      border-top: 2px solid rgba(15, 23, 42, 0.45);
+    }
+    .fairy-bulb {
+      width: 10px;
+      height: 14px;
+      border-radius: 50% 50% 60% 60%;
+      margin-top: 2px;
+      opacity: 0.72;
+      animation: twinkleSlow 2.2s ease-in-out infinite alternate;
+    }
+    .music-on .fairy-bulb {
+      animation: twinkleBeat 0.55s ease-in-out infinite alternate;
+    }
+    @keyframes twinkleSlow {
+      0% { opacity: 0.45; transform: scale(0.92); filter: brightness(0.9); }
+      100% { opacity: 1; transform: scale(1.1); filter: brightness(1.35); }
+    }
+    @keyframes twinkleBeat {
+      0% { opacity: 0.65; transform: scale(0.95); filter: brightness(1.0); }
+      100% { opacity: 1; transform: scale(1.25); filter: brightness(1.65); }
+    }
+
+    /* Rhythmic Music Glow Pulse on Pet Stage */
+    .music-on #pet-stage {
+      box-shadow: inset 0 0 28px rgba(253, 224, 71, 0.4), 0 0 24px rgba(250, 204, 21, 0.35);
+      animation: stageMusicGlow 1.1s ease-in-out infinite alternate;
+    }
+    @keyframes stageMusicGlow {
+      0% { border-color: rgba(255, 255, 255, 0.95); }
+      100% { border-color: rgba(253, 224, 71, 0.95); }
+    }
+
+    /* Expanding Sparkle Sound Ring */
+    @keyframes soundRingExpand {
+      0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.9; border-width: 5px; }
+      100% { transform: translate(-50%, -50%) scale(1.65); opacity: 0; border-width: 1px; }
+    }
+    .sound-ring {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 160px;
+      height: 160px;
+      border-radius: 9999px;
+      border: 4px solid rgba(253, 224, 71, 0.9);
+      pointer-events: none;
+      z-index: 15;
+      animation: soundRingExpand 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Bell / Sound Icon Pulse */
+    @keyframes bellRing {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-18deg) scale(1.15); }
+      40% { transform: rotate(18deg) scale(1.15); }
+      60% { transform: rotate(-10deg); }
+      80% { transform: rotate(10deg); }
+    }
+    .bell-ringing {
+      display: inline-block;
+      animation: bellRing 0.45s ease-in-out;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.4); border-radius: 999px; }
+  </style>
+</head>
+<body class="relative">
+  <!-- Twinkling Holiday Fairy Lights -->
+  <div id="fairy-lights" class="fairy-lights" aria-hidden="true"></div>
+  <!-- Ambient Snowfall Canvas -->
+  <canvas id="snow-canvas"></canvas>
+  <!-- Interactive VFX Particle Canvas -->
+  <canvas id="vfx-canvas"></canvas>
+  <!-- Low Health Pulsing Vignette -->
+  <div id="low-hp-vignette"></div>
+  <!-- Day/Night Transition Sweep -->
+  <div id="day-night-overlay"></div>
+  <div id="sun-moon-arc">🌙</div>
+
+  <div class="relative z-10 max-w-5xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-5">
+
+    <!-- HEADER & CONTROLS -->
+    <header class="glass-card rounded-3xl px-4 sm:px-6 py-4 border-2 border-white/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div class="text-center sm:text-left">
+        <div class="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-700 bg-indigo-100 px-3 py-1 rounded-full mb-1">
+          <span>🎄</span><span>🕎</span><span>🕯️</span>
+          <span>Interactive Holiday Edition • 10 Pets</span>
+        </div>
+        <h1 class="font-display font-bold text-2xl sm:text-3xl text-[#0f1f44] leading-tight">
+          Virtual Holiday Pet Gacha Game
+        </h1>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <button id="btn-mute" type="button" class="btn-pop bg-slate-800 hover:bg-slate-700 text-white font-display font-semibold text-sm px-3 py-2 rounded-2xl border-2 border-slate-950 cursor-pointer flex items-center gap-1.5" title="Toggle Sound Effects">
+          <span id="mute-icon">🔔</span>
+          <span id="mute-label">SFX On</span>
+        </button>
+        <button id="btn-music" type="button" class="btn-pop bg-emerald-700 hover:bg-emerald-600 text-white font-display font-semibold text-sm px-3 py-2 rounded-2xl border-2 border-emerald-950 cursor-pointer flex items-center gap-1.5" title="Toggle Looping Music Box">
+          <span id="music-icon">🎵</span>
+          <span id="music-label">Music Off</span>
+        </button>
+        <label class="flex items-center gap-1.5 bg-slate-100 border-2 border-slate-300 rounded-2xl px-2.5 py-1.5 text-xs font-extrabold text-slate-700">
+          <span>🔊</span>
+          <input id="volume-slider" type="range" min="0" max="100" value="75" class="w-16 sm:w-20 accent-amber-500 cursor-pointer" aria-label="Master Volume" />
+        </label>
+        <button id="btn-open-dex" type="button" class="btn-pop bg-purple-600 hover:bg-purple-500 text-white font-display font-semibold text-sm px-3.5 py-2 rounded-2xl border-2 border-purple-800 cursor-pointer flex items-center gap-1.5">
+          <span>📖</span>
+          <span>Pet Dex (<span id="dex-count">0</span>/10)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN GRID: SUMMON + ACTIVE PET STAGE -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT COLUMN: MYSTERY GACHA SUMMON & ODDS -->
+      <section class="lg:col-span-5 glass-card rounded-3xl p-4 sm:p-5 border-2 border-white/70 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display font-bold text-xl text-[#0f1f44] flex items-center gap-2">
+            <span>🎁</span> Mystery Gacha
+          </h2>
+          <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+            Total Weight: 131
+          </span>
+        </div>
+
+        <!-- Name Input -->
+        <div class="space-y-2">
+          <label for="pet-name-input" class="block text-xs font-extrabold uppercase tracking-wide text-slate-600">
+            Pet Name
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input
+              id="pet-name-input"
+              type="text"
+              maxlength="20"
+              placeholder="Enter a name..."
+              class="flex-1 px-4 py-2.5 rounded-2xl border-2 border-slate-300 focus:border-indigo-500 focus:outline-none font-bold text-slate-800 bg-white"
+            />
+            <button
+              id="btn-summon"
+              type="button"
+              class="btn-pop bg-gradient-to-r from-amber-500 to-orange-500 text-white font-display font-bold px-5 py-2.5 rounded-2xl border-2 border-orange-700 cursor-pointer whitespace-nowrap"
+            >
+              ✨ Summon!
+            </button>
+          </div>
+          <p id="name-error" class="text-xs font-bold text-red-600 hidden">Name cannot be blank. Please try again!</p>
+        </div>
+
+        <!-- Interactive Capsule Preview Box -->
+        <div id="capsule-stage" class="relative rounded-2xl bg-gradient-to-b from-indigo-950 via-indigo-900 to-slate-900 border-2 border-indigo-400/40 p-5 flex flex-col items-center justify-center min-h-[175px] overflow-hidden">
+          <div id="capsule-icon" class="w-24 h-24 rounded-full flex items-center justify-center text-5xl bg-gradient-to-br from-amber-300 via-pink-300 to-sky-300 border-4 border-white shadow-lg transition-all">
+            🎁
+          </div>
+          <p id="capsule-text" class="mt-3 font-display font-semibold text-sm text-amber-200 tracking-wide text-center">
+            Ready to roll (1..131)!
+          </p>
+        </div>
+
+        <!-- Exact Odds Legend -->
+        <div class="grid grid-cols-2 gap-2 text-xs font-bold">
+          <div class="rounded-xl p-2 bg-purple-50 border border-purple-200 flex items-center justify-between">
+            <span class="text-purple-800">🌟 SECRET</span>
+            <span class="text-purple-900">1/131 (0.8%)</span>
+          </div>
+          <div class="rounded-xl p-2 bg-orange-50 border border-orange-200 flex items-center justify-between">
+            <span class="text-orange-800">🔥 LEGENDARY</span>
+            <span class="text-orange-900">10/131 (7.6%)</span>
+          </div>
+          <div class="rounded-xl p-2 bg-sky-50 border border-sky-200 flex items-center justify-between">
+            <span class="text-sky-800">💎 RARE</span>
+            <span class="text-sky-900">45/131 (34.4%)</span>
+          </div>
+          <div class="rounded-xl p-2 bg-slate-100 border border-slate-300 flex items-center justify-between">
+            <span class="text-slate-700">⭐ COMMON</span>
+            <span class="text-slate-900">75/131 (57.3%)</span>
+          </div>
+        </div>
+
+        <!-- Activity Log -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold uppercase tracking-wide text-slate-600">Activity Log</span>
+            <span id="turn-badge" class="text-xs font-extrabold text-indigo-700">Age: 0 turns</span>
+          </div>
+          <div id="activity-log" class="h-36 overflow-y-auto rounded-2xl bg-slate-900 text-slate-100 p-3 text-xs font-semibold space-y-1.5 border border-slate-700">
+            <p class="text-amber-300">Welcome! Enter a name above and click <b>Summon!</b> to open a mystery capsule.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: INTERACTIVE PET STAGE & ACTIONS -->
+      <section class="lg:col-span-7 glass-card rounded-3xl p-4 sm:p-6 border-2 border-white/70 space-y-4">
+        <!-- Pet Header Banner -->
+        <div id="pet-header" class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b-2 border-slate-200/80">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="rarity-badge" class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">
+                No Pet
+              </span>
+              <span id="mood-badge" class="hidden text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-300">
+                🌧️ DEPRESSED
+              </span>
+            </div>
+            <h2 id="pet-title" class="font-display font-bold text-2xl sm:text-3xl text-[#0f1f44] mt-0.5">
+              Summon a Pet!
+            </h2>
+            <p id="pet-species" class="text-xs font-bold text-slate-500">Click your pet anytime for a cute reaction!</p>
+          </div>
+          <div class="text-right">
+            <div class="text-xs font-extrabold uppercase text-slate-500">Age</div>
+            <div id="pet-age" class="font-display font-bold text-2xl text-indigo-700">0</div>
+          </div>
+        </div>
+
+        <!-- INTERACTIVE PET STAGE -->
+        <div
+          id="pet-stage"
+          class="relative w-full h-64 sm:h-72 rounded-3xl bg-gradient-to-b from-sky-200 via-blue-100 to-indigo-100 border-4 border-white shadow-inner flex items-center justify-center overflow-hidden select-none cursor-pointer"
+          title="Tap/Click your pet!"
+        >
+          <!-- Soft Ground Hill -->
+          <div class="absolute bottom-0 inset-x-0 h-16 bg-gradient-to-t from-white/95 to-sky-50/70 rounded-t-[50%]"></div>
+
+          <!-- Active Shield Rings -->
+          <div id="ring-food" class="shield-ring ring-food w-48 h-48 sm:w-56 sm:h-56 opacity-0"></div>
+          <div id="ring-water" class="shield-ring ring-water w-48 h-48 sm:w-56 sm:h-56 opacity-0"></div>
+          <div id="ring-happy" class="shield-ring ring-happy w-48 h-48 sm:w-56 sm:h-56 opacity-0"></div>
+
+          <!-- Depressed Raincloud -->
+          <div id="depressed-cloud" class="rain-cloud hidden">
+            <div class="text-4xl drop-shadow">🌧️</div>
+          </div>
+
+          <!-- Pet SVG Container -->
+          <div id="pet-avatar-wrap" class="relative z-10 w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center pet-idle">
+            <div id="pet-avatar" class="w-full h-full flex items-center justify-center">
+              <div class="text-center text-indigo-900/50 font-display font-bold">
+                <div class="text-6xl mb-2">🎁</div>
+                <div class="text-sm">Summon to reveal!</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay inside stage -->
+          <div id="gameover-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center">
+            <div class="text-5xl mb-2">💔</div>
+            <h3 id="gameover-title" class="font-display font-bold text-2xl text-white">Oh no! Your pet passed away.</h3>
+            <p id="gameover-sub" class="text-sm font-bold text-slate-300 mt-1 mb-4">Lived to be 0 turns old.</p>
+            <button id="btn-restart" type="button" class="btn-pop bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-display font-bold px-6 py-2.5 rounded-2xl border-2 border-emerald-800 cursor-pointer">
+              🔄 Summon Again
+            </button>
+          </div>
+        </div>
+
+        <!-- STAT BARS WITH SHIELD COUNTERS -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Health -->
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+            <div class="flex justify-between items-center text-xs font-extrabold mb-1">
+              <span class="text-red-700">❤️ Health</span>
+              <span id="val-health" class="text-slate-800">100 / 100</span>
+            </div>
+            <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="bar-health" class="h-full bg-gradient-to-r from-red-500 to-rose-400 rounded-full transition-all duration-300" style="width:100%"></div>
+            </div>
+          </div>
+
+          <!-- Hunger -->
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+            <div class="flex justify-between items-center text-xs font-extrabold mb-1">
+              <span class="text-orange-700">🍎 Hunger <span id="shield-food" class="ml-1 px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[10px]">🛡️ 0</span></span>
+              <span id="val-hunger" class="text-slate-800">100 / 100</span>
+            </div>
+            <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="bar-hunger" class="h-full bg-gradient-to-r from-orange-500 to-amber-400 rounded-full transition-all duration-300" style="width:100%"></div>
+            </div>
+          </div>
+
+          <!-- Thirst -->
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+            <div class="flex justify-between items-center text-xs font-extrabold mb-1">
+              <span class="text-sky-700">💧 Thirst <span id="shield-water" class="ml-1 px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px]">🛡️ 0</span></span>
+              <span id="val-thirst" class="text-slate-800">100 / 100</span>
+            </div>
+            <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="bar-thirst" class="h-full bg-gradient-to-r from-sky-500 to-cyan-400 rounded-full transition-all duration-300" style="width:100%"></div>
+            </div>
+          </div>
+
+          <!-- Happiness -->
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+            <div class="flex justify-between items-center text-xs font-extrabold mb-1">
+              <span class="text-emerald-700">😊 Happiness <span id="shield-happy" class="ml-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px]">🛡️ 0</span></span>
+              <span id="val-happy" class="text-slate-800">100 / 100</span>
+            </div>
+            <div class="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden">
+              <div id="bar-happy" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 rounded-full transition-all duration-300" style="width:100%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ACTION BUTTONS -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+          <button id="btn-food" type="button" disabled class="btn-pop bg-gradient-to-b from-orange-400 to-orange-500 text-white font-display font-bold py-3 px-2 rounded-2xl border-2 border-orange-700 text-sm cursor-pointer flex flex-col items-center">
+            <span class="text-lg">🍎</span>
+            <span>Feed Food</span>
+          </button>
+          <button id="btn-water" type="button" disabled class="btn-pop bg-gradient-to-b from-sky-400 to-sky-500 text-white font-display font-bold py-3 px-2 rounded-2xl border-2 border-sky-700 text-sm cursor-pointer flex flex-col items-center">
+            <span class="text-lg">💧</span>
+            <span>Give Water</span>
+          </button>
+          <button id="btn-play" type="button" disabled class="btn-pop bg-gradient-to-b from-emerald-400 to-emerald-500 text-white font-display font-bold py-3 px-2 rounded-2xl border-2 border-emerald-700 text-sm cursor-pointer flex flex-col items-center">
+            <span class="text-lg">🎉</span>
+            <span>Play</span>
+          </button>
+          <button id="btn-special" type="button" disabled class="btn-pop bg-gradient-to-b from-purple-500 to-fuchsia-600 text-white font-display font-bold py-3 px-2 rounded-2xl border-2 border-purple-800 text-sm cursor-pointer flex flex-col items-center">
+            <span class="text-lg">✨</span>
+            <span>Special Skill</span>
+          </button>
+          <button id="btn-pass" type="button" disabled class="btn-pop col-span-2 sm:col-span-1 bg-gradient-to-b from-slate-500 to-slate-600 text-white font-display font-bold py-3 px-2 rounded-2xl border-2 border-slate-800 text-sm cursor-pointer flex flex-col items-center">
+            <span class="text-lg">⏳</span>
+            <span>Time Pass</span>
+          </button>
+        </div>
+
+        <p id="skill-desc" class="text-center text-xs font-bold text-indigo-800 bg-indigo-50 rounded-xl py-2 px-3 border border-indigo-200">
+          Each pet has a unique Holiday Special Ability matching your Python classes!
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <!-- PET DEX MODAL -->
+  <div id="dex-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="glass-card rounded-3xl max-w-4xl w-full max-h-[88vh] overflow-y-auto p-5 sm:p-6 border-2 border-white/80 space-y-4">
+      <div class="flex items-center justify-between border-b-2 border-slate-200 pb-3">
+        <div>
+          <h2 class="font-display font-bold text-2xl text-[#0f1f44]">📖 10-Character Holiday Pet Dex</h2>
+          <p class="text-xs font-bold text-slate-500">Summon all 10 holiday pets to unlock them in your collection!</p>
+        </div>
+        <button id="btn-close-dex" type="button" class="btn-pop bg-slate-200 hover:bg-slate-300 text-slate-800 font-display font-bold px-3.5 py-1.5 rounded-xl border border-slate-400 cursor-pointer">
+          ✕ Close
+        </button>
+      </div>
+      <div id="dex-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CHRISTMASSY WEB AUDIO API ENGINE (SFX + LOOPING MUSIC BOX + VOLUME)
+    // =========================================================================
+    let soundEnabled = true;
+    let musicEnabled = false;
+    let masterVolume = 0.75;
+    let audioCtx = null;
+    let masterGain = null;
+    let noiseBuffer = null;
+    let musicTimer = null;
+    let musicStep = 0;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) {
+          audioCtx = new AudioContext();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.setValueAtTime(masterVolume, audioCtx.currentTime);
+          masterGain.connect(audioCtx.destination);
+          // Reusable white-noise buffer for sleigh bells, crunch, wind & sizzle
+          noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 1.2, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    // Unlock audio cleanly on first interaction
+    window.addEventListener('pointerdown', () => getAudioCtx(), { once: true });
+
+    function pulseBellIcon(id = 'mute-icon') {
+      const icon = document.getElementById(id);
+      if (!icon) return;
+      icon.classList.remove('bell-ringing');
+      void icon.offsetWidth;
+      icon.classList.add('bell-ringing');
+    }
+
+    function spawnSoundRing(color = 'rgba(253, 224, 71, 0.9)') {
+      const stage = document.getElementById('pet-stage');
+      if (!stage) return;
+      const ring = document.createElement('div');
+      ring.className = 'sound-ring';
+      ring.style.borderColor = color;
+      stage.appendChild(ring);
+      setTimeout(() => ring.remove(), 660);
+    }
+
+    function spawnMusicNotes(count = 5) {
+      const rect = document.getElementById('pet-stage')?.getBoundingClientRect();
+      if (!rect) return;
+      spawnParticles(rect.left + rect.width / 2, rect.top + rect.height / 2, count, ['♪', '♫', '✨', '🔔'], 'float');
+    }
+
+    function playTone(freq, duration, type = 'sine', gainVal = 0.14, delay = 0, freqEnd = null, isMusic = false) {
+      if (!isMusic && !soundEnabled) return;
+      if (isMusic && !musicEnabled) return;
+      const ctx = getAudioCtx();
+      if (!ctx || !masterGain) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (freqEnd !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      }
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.03);
+    }
+
+    function playNoiseBurst(duration, filterFreq, q = 3, gainVal = 0.1, delay = 0, filterType = 'bandpass', isMusic = false) {
+      if (!isMusic && !soundEnabled) return;
+      if (isMusic && !musicEnabled) return;
+      const ctx = getAudioCtx();
+      if (!ctx || !noiseBuffer || !masterGain) return;
+      const now = ctx.currentTime + delay;
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.setValueAtTime(filterFreq, now);
+      filter.Q.setValueAtTime(q, now);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(gainVal, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      src.start(now);
+      src.stop(now + duration + 0.02);
+    }
+
+    function playSleighBell(delay = 0, gainVal = 0.09, isMusic = false) {
+      // Metallic jingle shimmer
+      playNoiseBurst(0.11, 6800, 6, gainVal, delay, 'highpass', isMusic);
+      playTone(2637, 0.13, 'sine', gainVal * 0.45, delay, null, isMusic);
+      playTone(3520, 0.11, 'sine', gainVal * 0.3, delay + 0.015, null, isMusic);
+    }
+
+    // Looping Christmassy Music-Box Melody (Jingle Bells chorus)
+    const JINGLE_MELODY = [
+      // [freq, beats]
+      [659, 1], [659, 1], [659, 2],
+      [659, 1], [659, 1], [659, 2],
+      [659, 1], [784, 1], [523, 1.5], [587, 0.5], [659, 4],
+      [698, 1], [698, 1], [698, 1.5], [698, 0.5],
+      [698, 1], [659, 1], [659, 1], [659, 0.5], [659, 0.5],
+      [659, 1], [587, 1], [587, 1], [659, 1], [587, 2], [784, 2]
+    ];
+
+    function scheduleMusicBox() {
+      if (!musicEnabled) return;
+      const [freq, beats] = JINGLE_MELODY[musicStep % JINGLE_MELODY.length];
+      const dur = beats * 0.27;
+      // Music box bell + soft harmonic overtone
+      playTone(freq, dur * 1.1, 'sine', 0.075, 0, null, true);
+      playTone(freq * 2, dur * 0.55, 'triangle', 0.025, 0, null, true);
+      // Gentle sleigh bell every 2 notes
+      if (musicStep % 2 === 0) playSleighBell(0, 0.032, true);
+      if (musicStep % 4 === 0) pulseBellIcon('music-icon');
+
+      musicStep++;
+      musicTimer = setTimeout(scheduleMusicBox, dur * 1000);
+    }
+
+    function toggleMusic() {
+      musicEnabled = !musicEnabled;
+      document.body.classList.toggle('music-on', musicEnabled);
+      document.getElementById('music-label').textContent = musicEnabled ? 'Music On' : 'Music Off';
+      if (musicEnabled) {
+        getAudioCtx();
+        musicStep = 0;
+        scheduleMusicBox();
+      } else if (musicTimer) {
+        clearTimeout(musicTimer);
+        musicTimer = null;
+      }
+    }
+
+    const SFX = {
+      hover: () => {
+        playTone(1760, 0.045, 'sine', 0.028, 0);
+      },
+      tap: () => {
+        pulseBellIcon();
+        spawnSoundRing('rgba(244, 114, 182, 0.85)');
+        playTone(660, 0.09, 'sine', 0.12, 0, 990);
+        playSleighBell(0.03, 0.06);
+      },
+      chomp: () => {
+        pulseBellIcon();
+        spawnSoundRing('rgba(251, 146, 60, 0.85)');
+        playNoiseBurst(0.07, 1400, 1.8, 0.12, 0);
+        playNoiseBurst(0.07, 1100, 1.8, 0.12, 0.13);
+        playTone(587, 0.15, 'sine', 0.12, 0.25, 784);
+        playSleighBell(0.28, 0.05);
+      },
+      splash: () => {
+        pulseBellIcon();
+        spawnSoundRing('rgba(56, 189, 248, 0.9)');
+        playTone(440, 0.1, 'sine', 0.12, 0, 820);
+        playTone(587, 0.12, 'sine', 0.11, 0.09, 1046);
+        playTone(784, 0.14, 'sine', 0.1, 0.18, 1318);
+        playSleighBell(0.22, 0.045);
+      },
+      play: () => {
+        pulseBellIcon();
+        spawnSoundRing('rgba(74, 222, 128, 0.9)');
+        spawnMusicNotes(6);
+        playTone(523, 0.12, 'triangle', 0.13, 0);
+        playTone(659, 0.12, 'triangle', 0.13, 0.08);
+        playTone(784, 0.16, 'triangle', 0.14, 0.16);
+        playSleighBell(0.08, 0.07);
+        playSleighBell(0.2, 0.07);
+      },
+      special: (petKey) => {
+        pulseBellIcon();
+        spawnSoundRing('rgba(250, 204, 21, 0.95)');
+        spawnMusicNotes(9);
+        if (petKey === 'Channukwaazmas') {
+          [523, 659, 784, 1046, 1318, 1568, 2093].forEach((n, i) => playTone(n, 0.34, 'triangle', 0.11, i * 0.055));
+          playSleighBell(0.05, 0.09); playSleighBell(0.25, 0.09);
+        } else if (petKey === 'Rudolph') {
+          playSleighBell(0, 0.11); playSleighBell(0.14, 0.11); playSleighBell(0.28, 0.11);
+          [784, 987, 1175, 1568].forEach((n, i) => playTone(n, 0.22, 'sine', 0.1, 0.06 + i * 0.06));
+        } else if (petKey === 'Cat') {
+          playTone(120, 0.3, 'triangle', 0.08, 0, 145);
+          [880, 1108, 1318, 1760].forEach((n, i) => playTone(n, 0.18, 'sine', 0.1, 0.1 + i * 0.06));
+        } else if (petKey === 'Dog') {
+          [600, 700, 800, 900, 1046].forEach((n, i) => playTone(n, 0.06, 'square', 0.04, i * 0.05));
+          playTone(1046, 0.3, 'triangle', 0.12, 0.28);
+        } else if (petKey === 'Latke') {
+          playNoiseBurst(0.28, 3600, 2.5, 0.11, 0, 'bandpass');
+          playTone(659, 0.18, 'sine', 0.11, 0.18, 987);
+        } else if (petKey === 'Mkeka') {
+          [392, 494, 587, 784].forEach((n, i) => playTone(n, 0.2, 'triangle', 0.14, i * 0.08));
+        } else if (petKey === 'UnityCup') {
+          playTone(1760, 0.45, 'sine', 0.09, 0);
+          playTone(2349, 0.4, 'sine', 0.06, 0.03);
+        } else {
+          // ChristmasTree, Menorah, Kinara
+          [523, 659, 784, 1046, 1318].forEach((n, i) => playTone(n, 0.22, 'triangle', 0.11, i * 0.065));
+          playSleighBell(0.18, 0.07);
+        }
+      },
+      tick: () => {
+        pulseBellIcon();
+        playNoiseBurst(0.42, 650, 1.2, 0.07, 0, 'bandpass');
+        playTone(523, 0.22, 'sine', 0.09, 0);
+        playTone(392, 0.28, 'sine', 0.08, 0.18);
+      },
+      shake: () => {
+        playSleighBell(0, 0.08);
+        playSleighBell(0.11, 0.08);
+        playTone(880, 0.12, 'sine', 0.05, 0.05, 1320);
+      },
+      reveal: (rarity) => {
+        pulseBellIcon();
+        spawnMusicNotes(rarity === 'SECRET' ? 14 : 8);
+        if (rarity === 'SECRET') {
+          [523, 659, 784, 987, 1046, 1318, 1568, 2093].forEach((n, i) => playTone(n, 0.34, 'triangle', 0.14, i * 0.065));
+          playSleighBell(0.05, 0.11); playSleighBell(0.28, 0.11);
+        } else if (rarity === 'LEGENDARY') {
+          [440, 554, 659, 880, 1108].forEach((n, i) => playTone(n, 0.26, 'triangle', 0.13, i * 0.075));
+          playSleighBell(0.12, 0.09);
+        } else if (rarity === 'RARE') {
+          [523, 659, 784, 1046].forEach((n, i) => playTone(n, 0.22, 'triangle', 0.12, i * 0.07));
+        } else {
+          playTone(523, 0.2, 'sine', 0.12, 0);
+          playTone(659, 0.24, 'sine', 0.12, 0.09);
+          playSleighBell(0.1, 0.06);
+        }
+      },
+      depressed: () => {
+        playTone(392, 0.28, 'sine', 0.1, 0, 260);
+      },
+      faint: () => {
+        [523, 440, 392, 330, 262].forEach((n, i) => playTone(n, 0.34, 'sine', 0.09, i * 0.18));
+      }
+    };
+
+    // =========================================================================
+    // 2. CUSTOM LAYERED SVG ILLUSTRATIONS (All 10 Characters)
+    // =========================================================================
+    const el = (id) => document.getElementById(id);
+
+    const SVG_ART = {
+      Cat: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <ellipse cx="90" cy="112" rx="48" ry="44" fill="#fbbf24" stroke="#92400e" stroke-width="4"/>
+        <polygon points="52,78 44,44 76,66" fill="#fbbf24" stroke="#92400e" stroke-width="4" stroke-linejoin="round"/>
+        <polygon points="128,78 136,44 104,66" fill="#fbbf24" stroke="#92400e" stroke-width="4" stroke-linejoin="round"/>
+        <polygon points="56,72 52,54 70,66" fill="#fda4af"/>
+        <polygon points="124,72 128,54 110,66" fill="#fda4af"/>
+        <path d="M48,66 Q90,10 132,66 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="4"/>
+        <rect x="44" y="60" width="92" height="14" rx="7" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="90" cy="18" r="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="72" cy="108" r="8" fill="#1e293b"/><circle cx="75" cy="105" r="2.8" fill="#fff"/>
+        <circle cx="108" cy="108" r="8" fill="#1e293b"/><circle cx="111" cy="105" r="2.8" fill="#fff"/>
+        <ellipse cx="58" cy="120" rx="8" ry="4.5" fill="#fb7185" opacity="0.7"/>
+        <ellipse cx="122" cy="120" rx="8" ry="4.5" fill="#fb7185" opacity="0.7"/>
+        <path d="M84,120 Q90,126 96,120" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/>
+        <rect x="64" y="138" width="52" height="10" rx="5" fill="#dc2626"/>
+        <circle cx="90" cy="148" r="6" fill="#facc15" stroke="#a16207" stroke-width="2"/>
+      </svg>`,
+      Dog: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <ellipse cx="46" cy="102" rx="18" ry="30" fill="#92400e" stroke="#451a03" stroke-width="4" transform="rotate(14 46 102)"/>
+        <ellipse cx="134" cy="102" rx="18" ry="30" fill="#92400e" stroke="#451a03" stroke-width="4" transform="rotate(-14 134 102)"/>
+        <ellipse cx="90" cy="108" rx="46" ry="44" fill="#d97706" stroke="#78350f" stroke-width="4"/>
+        <path d="M56,74 Q90,34 124,74 Z" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="3"/>
+        <rect x="55" y="69" width="70" height="7" rx="3.5" fill="#f8fafc"/>
+        <circle cx="72" cy="104" r="8" fill="#0f172a"/><circle cx="75" cy="101" r="2.8" fill="#fff"/>
+        <circle cx="108" cy="104" r="8" fill="#0f172a"/><circle cx="111" cy="101" r="2.8" fill="#fff"/>
+        <ellipse cx="90" cy="120" rx="10" ry="7" fill="#1e293b"/>
+        <path d="M80,130 Q90,140 100,130" fill="none" stroke="#1e293b" stroke-width="3.5" stroke-linecap="round"/>
+        <rect x="130" y="122" width="18" height="22" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="2.5"/>
+        <polygon points="130,144 139,156 148,144" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+        <rect x="136" y="114" width="6" height="8" rx="2" fill="#1e40af"/>
+      </svg>`,
+      Rudolph: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <path d="M62,72 L46,34 M52,52 L34,48 M56,42 L64,28" stroke="#78350f" stroke-width="6" stroke-linecap="round"/>
+        <path d="M118,72 L134,34 M128,52 L146,48 M124,42 L116,28" stroke="#78350f" stroke-width="6" stroke-linecap="round"/>
+        <path d="M40,42 Q90,62 140,42" fill="none" stroke="#1e293b" stroke-width="2.5"/>
+        <circle cx="52" cy="46" r="5" fill="#ef4444"/><circle cx="72" cy="52" r="5" fill="#facc15"/><circle cx="92" cy="54" r="5" fill="#22c55e"/><circle cx="112" cy="52" r="5" fill="#38bdf8"/><circle cx="130" cy="46" r="5" fill="#f472b6"/>
+        <ellipse cx="90" cy="108" rx="44" ry="42" fill="#a16207" stroke="#451a03" stroke-width="4"/>
+        <circle cx="74" cy="102" r="7.5" fill="#0f172a"/><circle cx="77" cy="99" r="2.5" fill="#fff"/>
+        <circle cx="106" cy="102" r="7.5" fill="#0f172a"/><circle cx="109" cy="99" r="2.5" fill="#fff"/>
+        <circle cx="90" cy="119" r="12" fill="#ef4444" stroke="#991b1b" stroke-width="2.5"/>
+        <circle cx="86" cy="115" r="3.5" fill="#fecaca"/>
+        <path d="M80,134 Q90,141 100,134" fill="none" stroke="#451a03" stroke-width="3.2" stroke-linecap="round"/>
+      </svg>`,
+      ChristmasTree: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <rect x="78" y="138" width="24" height="24" rx="4" fill="#78350f" stroke="#451a03" stroke-width="3"/>
+        <polygon points="90,34 32,144 148,144" fill="#16a34a" stroke="#14532d" stroke-width="4" stroke-linejoin="round"/>
+        <polygon points="90,26 50,96 130,96" fill="#22c55e" stroke="#14532d" stroke-width="4" stroke-linejoin="round"/>
+        <polygon points="90,10 96,26 112,26 99,36 104,50 90,41 76,50 81,36 68,26 84,26" fill="#facc15" stroke="#a16207" stroke-width="2.5"/>
+        <circle cx="66" cy="116" r="7" fill="#ef4444"/><circle cx="116" cy="116" r="7" fill="#38bdf8"/><circle cx="90" cy="130" r="7" fill="#facc15"/>
+        <circle cx="76" cy="84" r="6.5" fill="#0f172a"/><circle cx="78" cy="82" r="2.2" fill="#fff"/>
+        <circle cx="104" cy="84" r="6.5" fill="#0f172a"/><circle cx="106" cy="82" r="2.2" fill="#fff"/>
+        <path d="M84,96 Q90,102 96,96" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+      </svg>`,
+      Menorah: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <rect x="64" y="142" width="52" height="14" rx="6" fill="#f59e0b" stroke="#92400e" stroke-width="3"/>
+        <rect x="83" y="56" width="14" height="88" rx="5" fill="#fbbf24" stroke="#92400e" stroke-width="3"/>
+        <path d="M40,70 C40,122 140,122 140,70" fill="none" stroke="#fbbf24" stroke-width="11" stroke-linecap="round"/>
+        <path d="M60,74 C60,110 120,110 120,74" fill="none" stroke="#f59e0b" stroke-width="9" stroke-linecap="round"/>
+        <rect x="34" y="46" width="12" height="24" rx="3" fill="#2563eb"/><rect x="54" y="50" width="12" height="24" rx="3" fill="#3b82f6"/>
+        <rect x="84" y="30" width="12" height="26" rx="3" fill="#1d4ed8"/>
+        <rect x="114" y="50" width="12" height="24" rx="3" fill="#3b82f6"/><rect x="134" y="46" width="12" height="24" rx="3" fill="#2563eb"/>
+        <ellipse cx="40" cy="38" rx="5" ry="9" fill="#fde047"/><ellipse cx="60" cy="42" rx="5" ry="9" fill="#fde047"/>
+        <ellipse cx="90" cy="22" rx="6" ry="10" fill="#fde047"/>
+        <ellipse cx="120" cy="42" rx="5" ry="9" fill="#fde047"/><ellipse cx="140" cy="38" rx="5" ry="9" fill="#fde047"/>
+        <circle cx="76" cy="96" r="6" fill="#0f172a"/><circle cx="104" cy="96" r="6" fill="#0f172a"/>
+        <path d="M84,106 Q90,112 96,106" fill="none" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+      </svg>`,
+      Kinara: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <rect x="30" y="96" width="120" height="24" rx="10" fill="#92400e" stroke="#451a03" stroke-width="4"/>
+        <rect x="74" y="120" width="32" height="28" rx="6" fill="#78350f" stroke="#451a03" stroke-width="4"/>
+        <rect x="44" y="56" width="10" height="40" rx="3" fill="#dc2626"/>
+        <rect x="64" y="56" width="10" height="40" rx="3" fill="#dc2626"/>
+        <rect x="85" y="46" width="10" height="50" rx="3" fill="#0f172a"/>
+        <rect x="106" y="56" width="10" height="40" rx="3" fill="#16a34a"/>
+        <rect x="126" y="56" width="10" height="40" rx="3" fill="#16a34a"/>
+        <ellipse cx="49" cy="48" rx="4.5" ry="8" fill="#facc15"/><ellipse cx="69" cy="48" rx="4.5" ry="8" fill="#facc15"/>
+        <ellipse cx="90" cy="38" rx="5" ry="9" fill="#facc15"/>
+        <ellipse cx="111" cy="48" rx="4.5" ry="8" fill="#facc15"/><ellipse cx="131" cy="48" rx="4.5" ry="8" fill="#facc15"/>
+        <circle cx="72" cy="108" r="5" fill="#fff"/><circle cx="73" cy="108" r="2.8" fill="#0f172a"/>
+        <circle cx="108" cy="108" r="5" fill="#fff"/><circle cx="109" cy="108" r="2.8" fill="#0f172a"/>
+      </svg>`,
+      Latke: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <ellipse cx="86" cy="102" rx="54" ry="42" fill="#d97706" stroke="#78350f" stroke-width="5"/>
+        <ellipse cx="86" cy="98" rx="44" ry="32" fill="#f59e0b"/>
+        <circle cx="62" cy="84" r="4" fill="#b45309"/><circle cx="112" cy="112" r="5" fill="#b45309"/><circle cx="74" cy="118" r="4" fill="#b45309"/>
+        <path d="M62,92 L72,98 L62,104 M110,92 L100,98 L110,104" fill="none" stroke="#451a03" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M78,108 Q86,116 94,108" fill="none" stroke="#451a03" stroke-width="3.5" stroke-linecap="round"/>
+        <ellipse cx="142" cy="126" rx="22" ry="12" fill="#f8fafc" stroke="#94a3b8" stroke-width="3"/>
+        <ellipse cx="142" cy="122" rx="14" ry="6" fill="#e2e8f0"/>
+      </svg>`,
+      Mkeka: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <rect x="34" y="42" width="112" height="104" rx="10" fill="#18181b" stroke="#09090b" stroke-width="5"/>
+        <rect x="38" y="48" width="104" height="16" fill="#dc2626"/>
+        <rect x="38" y="72" width="104" height="16" fill="#16a34a"/>
+        <rect x="38" y="102" width="104" height="16" fill="#dc2626"/>
+        <rect x="38" y="126" width="104" height="16" fill="#16a34a"/>
+        <circle cx="72" cy="94" r="10" fill="#0f172a"/><circle cx="75" cy="90" r="3.5" fill="#fff"/>
+        <circle cx="108" cy="94" r="10" fill="#0f172a"/><circle cx="111" cy="90" r="3.5" fill="#fff"/>
+        <path d="M84,112 Q90,120 96,112" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="144" cy="138" r="16" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5"/>
+        <ellipse cx="36" cy="132" rx="11" ry="22" fill="#facc15" stroke="#a16207" stroke-width="2.5" transform="rotate(-18 36 132)"/>
+      </svg>`,
+      UnityCup: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <!-- Festive Bunting Banners -->
+        <path d="M4,12 Q48,36 90,10 Q132,36 176,12" fill="none" stroke="#b45309" stroke-width="1.5"/>
+        <polygon points="8,14 22,19 13,34" fill="#ea580c"/>
+        <polygon points="24,20 39,23 30,38" fill="#dc2626"/>
+        <polygon points="41,24 56,24 48,39" fill="#16a34a"/>
+        <polygon points="58,23 72,19 66,34" fill="#f97316"/>
+        <polygon points="73,18 86,12 83,28" fill="#dc2626"/>
+        <polygon points="94,12 107,18 98,28" fill="#f97316"/>
+        <polygon points="109,19 124,23 115,35" fill="#dc2626"/>
+        <polygon points="126,24 141,24 133,39" fill="#16a34a"/>
+        <polygon points="143,23 158,20 151,36" fill="#ea580c"/>
+        <polygon points="159,19 172,14 168,31" fill="#16a34a"/>
+        <!-- Goblet Base -->
+        <path d="M56,166 C56,144 114,144 114,166 Z" fill="#9a5637" stroke="#2c160b" stroke-width="3"/>
+        <ellipse cx="85" cy="166" rx="29" ry="5" fill="#7c4126" stroke="#2c160b" stroke-width="2.5"/>
+        <!-- Base Triangles -->
+        <polygon points="62,163 69,151 75,163" fill="#15803d" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="75,163 82,151 89,163" fill="#dc2626" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="89,163 96,151 102,163" fill="#18181b" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="102,163 108,152 112,163" fill="#dc2626" stroke="#18181b" stroke-width="1.5"/>
+        <!-- Stem -->
+        <rect x="75" y="114" width="20" height="36" fill="#9a5637" stroke="#2c160b" stroke-width="3"/>
+        <!-- Cup Bowl -->
+        <path d="M52,44 L118,44 C132,76 126,118 85,118 C44,118 38,76 52,44 Z" fill="#a66141" stroke="#2c160b" stroke-width="3.2"/>
+        <ellipse cx="85" cy="44" rx="33" ry="6" fill="#7c4126" stroke="#2c160b" stroke-width="2.8"/>
+        <!-- Red/Black/Green Geometric Trim -->
+        <path d="M47,60 Q85,72 123,60" fill="none" stroke="#18181b" stroke-width="2.2"/>
+        <path d="M45,70 Q85,82 125,70" fill="none" stroke="#18181b" stroke-width="2.2"/>
+        <polygon points="48,68 55,58 60,71" fill="#dc2626" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="60,71 66,61 73,73" fill="#18181b" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="73,73 79,63 85,74" fill="#15803d" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="85,74 91,63 97,73" fill="#dc2626" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="97,73 104,61 110,71" fill="#18181b" stroke="#18181b" stroke-width="1.5"/>
+        <polygon points="110,71 115,58 122,68" fill="#15803d" stroke="#18181b" stroke-width="1.5"/>
+        <!-- Kawaii Face & Blush -->
+        <ellipse cx="62" cy="98" rx="7.5" ry="3.5" fill="#f472b6" opacity="0.65"/>
+        <ellipse cx="108" cy="98" rx="7.5" ry="3.5" fill="#f472b6" opacity="0.65"/>
+        <circle cx="69" cy="90" r="8" fill="#1c1917"/>
+        <circle cx="66.5" cy="87.5" r="2.8" fill="#fff"/>
+        <circle cx="72" cy="92.5" r="1.4" fill="#fff"/>
+        <circle cx="101" cy="90" r="8" fill="#1c1917"/>
+        <circle cx="98.5" cy="87.5" r="2.8" fill="#fff"/>
+        <circle cx="104" cy="92.5" r="1.4" fill="#fff"/>
+        <path d="M81,96 Q85,101 89,96" fill="none" stroke="#1c1917" stroke-width="2.5" stroke-linecap="round"/>
+        <!-- Glowing Candle Bowl (Bottom Right) -->
+        <path d="M110,148 C110,172 162,172 162,148 Z" fill="#9c7a4c" stroke="#5c4223" stroke-width="1.5"/>
+        <ellipse cx="136" cy="148" rx="26" ry="7" fill="#1e293b"/>
+        <path d="M114,157 Q125,163 136,157 T158,157" fill="none" stroke="#f5efe6" stroke-width="2.5"/>
+        <line x1="136" y1="147" x2="136" y2="140" stroke="#fef3c7" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M136,120 C128,132 128,142 136,142 C144,142 144,132 136,120 Z" fill="#fde047"/>
+        <path d="M136,128 C132,134 132,140 136,140 C140,140 140,134 136,128 Z" fill="#f97316"/>
+        <!-- Floating Stars -->
+        <polygon points="148,108 150,113 155,113 151,116 152,121 148,118 144,121 145,116 141,113 146,113" fill="#fde047"/>
+        <polygon points="134,98 135.5,101 139,101 136.2,103 137,106.5 134,104.5 131,106.5 131.8,103 129,101 132.5,101" fill="#fde047"/>
+      </svg>`,
+      Channukwaazmas: `<svg viewBox="0 0 180 180" class="w-full h-full drop-shadow">
+        <!-- Bottom Left Mini Trees & Gifts Border -->
+        <g transform="translate(4,142) scale(0.75)">
+          <polygon points="10,4 2,26 18,26" fill="#15803d"/><rect x="8" y="26" width="4" height="5" fill="#78350f"/>
+          <rect x="24" y="14" width="14" height="17" fill="#dc2626"/><rect x="29" y="14" width="4" height="17" fill="#facc15"/><rect x="24" y="20" width="14" height="4" fill="#facc15"/>
+          <polygon points="52,4 44,26 60,26" fill="#15803d"/><rect x="50" y="26" width="4" height="5" fill="#78350f"/>
+          <rect x="66" y="14" width="14" height="17" fill="#dc2626"/><rect x="71" y="14" width="4" height="17" fill="#facc15"/><rect x="66" y="20" width="14" height="4" fill="#facc15"/>
+        </g>
+        <!-- Bottom Right Red Snowflake Stars Border -->
+        <g stroke="#dc2626" stroke-width="2" transform="translate(116,154)">
+          <path d="M0,-10 L0,10 M-10,0 L10,0 M-7,-7 L7,7 M-7,7 L7,-7"/>
+          <path d="M24,-10 L24,10 M14,0 L34,0 M17,-7 L31,7 M17,7 L31,-7"/>
+          <path d="M48,-10 L48,10 M38,0 L58,0 M41,-7 L55,7 M41,7 L55,-7"/>
+        </g>
+        <!-- LEFT: Golden Menorah with Blue Candles & Anime Eyes -->
+        <rect x="56" y="136" width="24" height="10" rx="2" fill="#f59e0b" stroke="#18181b" stroke-width="2"/>
+        <path d="M40,74 C40,122 82,126 82,136" fill="none" stroke="#f59e0b" stroke-width="7" stroke-linecap="round"/>
+        <path d="M40,74 C40,122 82,126 82,136" fill="none" stroke="#18181b" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M52,74 C52,110 82,114 82,124" fill="none" stroke="#fbbf24" stroke-width="6.5" stroke-linecap="round"/>
+        <path d="M64,74 C64,100 82,104 82,112" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+        <!-- Blue Candles -->
+        <rect x="36" y="54" width="8" height="20" rx="1" fill="#1d4ed8" stroke="#18181b" stroke-width="1.5"/>
+        <rect x="48" y="54" width="8" height="20" rx="1" fill="#2563eb" stroke="#18181b" stroke-width="1.5"/>
+        <rect x="60" y="54" width="8" height="20" rx="1" fill="#1d4ed8" stroke="#18181b" stroke-width="1.5"/>
+        <!-- Menorah Flames -->
+        <ellipse cx="40" cy="46" rx="3.5" ry="6.5" fill="#f97316"/><ellipse cx="40" cy="48" rx="1.8" ry="3.5" fill="#fef08a"/>
+        <ellipse cx="52" cy="46" rx="3.5" ry="6.5" fill="#f97316"/><ellipse cx="52" cy="48" rx="1.8" ry="3.5" fill="#fef08a"/>
+        <ellipse cx="64" cy="46" rx="3.5" ry="6.5" fill="#f97316"/><ellipse cx="64" cy="48" rx="1.8" ry="3.5" fill="#fef08a"/>
+        <!-- Menorah Big Anime Eyes -->
+        <ellipse cx="47" cy="92" rx="4.5" ry="5.5" fill="#fff" stroke="#451a03" stroke-width="1.2"/>
+        <circle cx="47.5" cy="92.5" r="3.2" fill="#451a03"/><circle cx="46.2" cy="90.5" r="1.3" fill="#fff"/>
+        <ellipse cx="60" cy="92" rx="4.5" ry="5.5" fill="#fff" stroke="#451a03" stroke-width="1.2"/>
+        <circle cx="60.5" cy="92.5" r="3.2" fill="#451a03"/><circle cx="59.2" cy="90.5" r="1.3" fill="#fff"/>
+        <path d="M51,100 Q54,103 57,100" fill="none" stroke="#451a03" stroke-width="1.5" stroke-linecap="round"/>
+        <!-- RIGHT: Wooden Kinara with Green Candles & Googly Eyes -->
+        <path d="M104,102 L148,102 C148,128 104,128 104,102 Z" fill="#9a4e1f" stroke="#5c2808" stroke-width="2"/>
+        <rect x="116" y="122" width="20" height="22" rx="2" fill="#7c3a12" stroke="#5c2808" stroke-width="1.8"/>
+        <polygon points="126,108 118,118 134,118" fill="none" stroke="#5c2808" stroke-width="1.5"/>
+        <!-- Green Candles -->
+        <rect x="108" y="54" width="8" height="48" rx="1" fill="#15803d" stroke="#052e16" stroke-width="1.2"/>
+        <rect x="122" y="54" width="8" height="48" rx="1" fill="#16a34a" stroke="#052e16" stroke-width="1.2"/>
+        <rect x="136" y="54" width="8" height="48" rx="1" fill="#15803d" stroke="#052e16" stroke-width="1.2"/>
+        <!-- Kinara Flames -->
+        <ellipse cx="112" cy="45" rx="3.2" ry="7" fill="#fde047"/><ellipse cx="112" cy="47" rx="1.5" ry="3.5" fill="#f97316"/>
+        <ellipse cx="126" cy="45" rx="3.2" ry="7" fill="#fde047"/><ellipse cx="126" cy="47" rx="1.5" ry="3.5" fill="#f97316"/>
+        <ellipse cx="140" cy="45" rx="3.2" ry="7" fill="#fde047"/><ellipse cx="140" cy="47" rx="1.5" ry="3.5" fill="#f97316"/>
+        <!-- Kinara Googly Eyes & Tongue -->
+        <ellipse cx="116" cy="84" rx="4.5" ry="6" fill="#fff" stroke="#18181b" stroke-width="1.2"/>
+        <circle cx="115" cy="84" r="2.8" fill="#09090b"/>
+        <ellipse cx="131" cy="84" rx="4.5" ry="6" fill="#fff" stroke="#18181b" stroke-width="1.2"/>
+        <circle cx="130" cy="84" r="2.8" fill="#09090b"/>
+        <path d="M122,94 Q126,99 130,94" fill="none" stroke="#18181b" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M126,96 C126,101 130,101 130,95" fill="#ef4444"/>
+        <!-- CENTER: Decorated Christmas Tree with Star, Bells, Gifts & Meme Face -->
+        <rect x="78" y="130" width="24" height="18" rx="2" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+        <rect x="88" y="130" width="4" height="18" fill="#dc2626"/>
+        <polygon points="90,26 64,132 116,132" fill="#166534" stroke="#052e16" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="90,20 70,84 110,84" fill="#15803d"/>
+        <!-- Golden Star -->
+        <polygon points="90,6 94,18 106,18 96,25 100,36 90,29 80,36 84,25 74,18 86,18" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/>
+        <!-- Ornaments & Garland -->
+        <path d="M76,56 Q90,66 104,56 M70,88 Q90,100 110,88 M66,114 Q90,126 114,114" fill="none" stroke="#dc2626" stroke-width="2"/>
+        <circle cx="80" cy="74" r="4" fill="#ef4444"/><circle cx="100" cy="76" r="4" fill="#f59e0b"/>
+        <circle cx="76" cy="108" r="4.5" fill="#dc2626"/><circle cx="102" cy="112" r="4" fill="#facc15"/>
+        <!-- Meme Face on Tree -->
+        <path d="M78,50 L86,52 M94,52 L102,50" stroke="#09090b" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M80,58 Q83,56 86,58 M94,58 Q97,56 100,58" fill="none" stroke="#09090b" stroke-width="1.8"/>
+        <path d="M86,68 Q90,65 94,68" fill="none" stroke="#09090b" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>`
+    };
+
+    // =========================================================================
+    // 3. PET CLASS & ALL 10 SUBCLASSES (Matching Python Mechanics)
+    // =========================================================================
+    class Pet {
+      constructor(key, name, rarity, species, skillDesc) {
+        this.key = key;
+        this.name = name;
+        this.rarity = rarity;
+        this.species = species;
+        this.skillDesc = skillDesc;
+        this.age = 0;
+        this.health = 100;
+        this.hunger = 100;
+        this.thirst = 100;
+        this.happiness = 100;
+        this.foodProtectedTurns = 0;
+        this.waterProtectedTurns = 0;
+        this.happinessProtectedTurns = 0;
+      }
+      ageUp() { this.age += 1; }
+      isDepressed() { return this.happiness <= 25; }
+      recover() { this.health = Math.min(100, this.health + 10); }
+      tick() {
+        if (this.hunger > 50 && this.thirst > 50 && this.happiness > 50) this.recover();
+        if (this.foodProtectedTurns > 0) this.foodProtectedTurns -= 1;
+        else this.hunger = this.hunger > 50 ? this.hunger - 10 : (this.hunger < 50 ? Math.max(0, this.hunger - 20) : 0);
+        if (this.waterProtectedTurns > 0) this.waterProtectedTurns -= 1;
+        else this.thirst = this.thirst > 50 ? this.thirst - 15 : (this.thirst < 50 ? Math.max(0, this.thirst - 25) : 0);
+        if (this.happinessProtectedTurns > 0) this.happinessProtectedTurns -= 1;
+        else this.happiness = Math.max(0, this.happiness - 10);
+        if (this.hunger <= 50) this.health = Math.max(0, this.health - 10);
+        if (this.thirst <= 50) this.health = Math.max(0, this.health - 10);
+        if (this.happiness <= 50) this.health = Math.max(0, this.health - 10);
+      }
+      feed(type) {
+        const dep = this.isDepressed();
+        const gain = dep ? 15 : 30;
+        const prot = dep ? 1 : 2;
+        const note = dep ? ' (Reduced due to depression!)' : '';
+        if (type === 'food') {
+          this.hunger = Math.min(100, this.hunger + gain);
+          this.foodProtectedTurns = prot;
+          return { popup: `+${gain} Hunger`, color: '#fb923c', msg: `🍎 You fed ${this.name}! Hunger is now ${this.hunger}${note} (Shield: ${prot})` };
+        }
+        this.thirst = Math.min(100, this.thirst + gain);
+        this.waterProtectedTurns = prot;
+        return { popup: `+${gain} Thirst`, color: '#38bdf8', msg: `💧 You gave ${this.name} water! Thirst is now ${this.thirst}${note} (Shield: ${prot})` };
+      }
+      play() {
+        this.happiness = min100(this.happiness + 20);
+        const dep = this.isDepressed();
+        this.happinessProtectedTurns = dep ? 0 : 1;
+        const note = dep ? ' (No shield due to depression!)' : ' (+1 Shield)';
+        return { popup: '+20 Happy', color: '#22c55e', msg: `🎉 You played with ${this.name}! Happiness is now ${this.happiness}${note}` };
+      }
+      useSpecialAbility() {
+        return { banner: 'Holiday Sparkle!', vfx: ['#facc15', '✨'], msg: `${this.name} uses a cheerful holiday sparkle!` };
+      }
+    }
+
+    const min100 = (n) => Math.min(100, n);
+
+    const ALL_CLASSES = [
+      { key: 'Channukwaazmas', name: 'Channukwaazmas', rarity: 'SECRET', odds: '1/131', skill: '+25 HP/Happy, +20 Food/Water, +1 All Shields', create: (n) => { const p = new Pet('Channukwaazmas', n, 'SECRET', 'Triple-Holiday Fusion Spirit', 'Ultimate Holiday Harmony: +25 HP/Happy, +20 Food/Water, +1 ALL Shields!'); p.useSpecialAbility = function(){ this.health=min100(this.health+25); this.hunger=min100(this.hunger+20); this.thirst=min100(this.thirst+20); this.happiness=min100(this.happiness+25); this.foodProtectedTurns+=1; this.waterProtectedTurns+=1; this.happinessProtectedTurns+=1; return { banner: 'Ultimate Holiday Harmony!', vfx: ['🌈','👑','✨','🎄','🕎','🕯️'], msg: `[SECRET] ${this.name}'s triple-holiday flames unite! +25 HP/Happy, +20 Food/Water, +1 ALL Shields!` }; }; return p; } },
+      { key: 'Cat', name: 'Holiday Santa Cat', rarity: 'LEGENDARY', odds: '3.3/131', skill: '+25 Happy, +15 Health', create: (n) => { const p = new Pet('Cat', n, 'LEGENDARY', 'Holiday Santa Cat', 'Candy Cane Purr: +25 Happiness & +15 Health!'); p.useSpecialAbility = function(){ this.happiness=min100(this.happiness+25); this.health=min100(this.health+15); return { banner: 'Candy Cane Purr!', vfx: ['🐱','❤️','🍬','✨'], msg: `[LEGENDARY] ${this.name} purrs in a Santa hat! +25 Happy, +15 HP!` }; }; return p; } },
+      { key: 'Dog', name: 'Ash (Dreidel Pup)', rarity: 'LEGENDARY', odds: '3.3/131', skill: '+20 Happy, +15 HP, +1 Happy Shield', create: (n) => { const p = new Pet('Dog', n, 'LEGENDARY', 'Hanukkah Dreidel Pup', 'Lucky Dreidel Spin: +20 Happy, +15 HP, +1 Happy Shield!'); p.useSpecialAbility = function(){ this.happiness=min100(this.happiness+20); this.health=min100(this.health+15); this.happinessProtectedTurns+=1; return { banner: 'Lucky Dreidel Spin!', vfx: ['✡️','💙','✨','🐶'], msg: `[LEGENDARY] ${this.name} spins the dreidel! +20 Happy, +15 HP, +1 Happy Shield!` }; }; return p; } },
+      { key: 'Mkeka', name: 'Woven Mkeka', rarity: 'LEGENDARY', odds: '3.3/131', skill: '+25 Hunger, +15 Thirst, +1 Food Shield', create: (n) => { const p = new Pet('Mkeka', n, 'LEGENDARY', 'Woven Kwanzaa Mkeka', 'Mazao & Muhindi Harvest: +25 Hunger, +15 Thirst, +1 Food Shield!'); p.useSpecialAbility = function(){ this.hunger=min100(this.hunger+25); this.thirst=min100(this.thirst+15); this.foodProtectedTurns+=1; return { banner: 'Mazao & Muhindi Harvest!', vfx: ['🌽','🍎','❤️','💚'], msg: `[LEGENDARY] ${this.name} shares harvest crops! +25 Hunger, +15 Thirst, +1 Food Shield!` }; }; return p; } },
+      { key: 'Rudolph', name: 'Rudolph', rarity: 'RARE', odds: '15/131', skill: '+20 Happy, +2 Happy Shields', create: (n) => { const p = new Pet('Rudolph', n, 'RARE', 'Festive String-Light Reindeer', 'Guiding Nose: +20 Happiness & +2 Happy Shields!'); p.useSpecialAbility = function(){ this.happiness=min100(this.happiness+20); this.happinessProtectedTurns+=2; return { banner: 'Guiding Nose Glow!', vfx: ['🔴','💡','🎁','✨'], msg: `[RARE] ${this.name}'s red nose shines bright! +20 Happy, +2 Happy Shields!` }; }; return p; } },
+      { key: 'UnityCup', name: 'Unity Cup', rarity: 'RARE', odds: '15/131', skill: '+30 Thirst, +10 Happy, +2 Water Shields', create: (n) => { const p = new Pet('UnityCup', n, 'RARE', 'Kikombe Unity Cup', 'Umoja Toast: +30 Thirst, +10 Happy, +2 Water Shields!'); p.useSpecialAbility = function(){ this.thirst=min100(this.thirst+30); this.happiness=min100(this.happiness+10); this.waterProtectedTurns+=2; return { banner: 'Umoja Toast!', vfx: ['🏆','💧','🕯️','✨'], msg: `[RARE] ${this.name} glows under the banners! +30 Thirst, +10 Happy, +2 Water Shields!` }; }; return p; } },
+      { key: 'Latke', name: 'Crispy Latke', rarity: 'RARE', odds: '15/131', skill: '+30 Hunger, +2 Food Shields', create: (n) => { const p = new Pet('Latke', n, 'RARE', 'Crispy Sour-Cream Latke', 'Extra Sour Cream Dip: +30 Hunger & +2 Food Shields!'); p.useSpecialAbility = function(){ this.hunger=min100(this.hunger+30); this.foodProtectedTurns+=2; return { banner: 'Extra Sour Cream Dip!', vfx: ['🥔','✨','🧡'], msg: `[RARE] ${this.name} makes a >w< face! +30 Hunger, +2 Food Shields!` }; }; return p; } },
+      { key: 'ChristmasTree', name: 'Christmas Tree', rarity: 'COMMON', odds: '25/131', skill: '+2 Food & Water Shields', create: (n) => { const p = new Pet('ChristmasTree', n, 'COMMON', 'Kawaii Christmas Tree', 'Starlight Tinsel Shield: +2 Food & Water Shields!'); p.useSpecialAbility = function(){ this.foodProtectedTurns+=2; this.waterProtectedTurns+=2; return { banner: 'Starlight Tinsel Shield!', vfx: ['⭐','🎄','✨'], msg: `[COMMON] ${this.name}'s star shines brightly! +2 Food & Water Shields!` }; }; return p; } },
+      { key: 'Menorah', name: 'Golden Menorah', rarity: 'COMMON', odds: '25/131', skill: '+20 Hunger, +15 Happy', create: (n) => { const p = new Pet('Menorah', n, 'COMMON', 'Golden Menorah', 'Festival of Lights: +20 Hunger & +15 Happiness!'); p.useSpecialAbility = function(){ this.hunger=min100(this.hunger+20); this.happiness=min100(this.happiness+15); return { banner: 'Festival of Lights!', vfx: ['🕎','🔥','✨'], msg: `[COMMON] ${this.name} shares warm latkes! +20 Hunger, +15 Happy!` }; }; return p; } },
+      { key: 'Kinara', name: 'Kwanzaa Kinara', rarity: 'COMMON', odds: '25/131', skill: '+20 Thirst, +15 Happy', create: (n) => { const p = new Pet('Kinara', n, 'COMMON', 'Kwanzaa Kinara', 'Kikombe Unity Toast: +20 Thirst & +15 Happiness!'); p.useSpecialAbility = function(){ this.thirst=min100(this.thirst+20); this.happiness=min100(this.happiness+15); return { banner: 'Kikombe Unity Toast!', vfx: ['🕯️','🎆','✨'], msg: `[COMMON] ${this.name} celebrates with fireworks! +20 Thirst, +15 Happy!` }; }; return p; } }
+    ];
+
+    function rollGachaPet(chosenName) {
+      const roll = Math.floor(Math.random() * 131) + 1;
+      let pool;
+      if (roll <= 1) pool = ALL_CLASSES.filter(c => c.rarity === 'SECRET');
+      else if (roll <= 11) pool = ALL_CLASSES.filter(c => c.rarity === 'LEGENDARY');
+      else if (roll <= 56) pool = ALL_CLASSES.filter(c => c.rarity === 'RARE');
+      else pool = ALL_CLASSES.filter(c => c.rarity === 'COMMON');
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      return pick.create(chosenName);
+    }
+
+    // =========================================================================
+    // 4. GAME STATE & UI HELPERS
+    // =========================================================================
+    let activePet = null;
+    let isSummoning = false;
+    let wasDepressed = false;
+    const discovered = new Set();
+
+    function getPetArt(key) {
+      return SVG_ART[key];
+    }
+
+    function renderDexGrid() {
+      const grid = el('dex-grid');
+      grid.innerHTML = '';
+      ALL_CLASSES.forEach(item => {
+        const unlocked = discovered.has(item.key);
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-2.5 border-2 text-center flex flex-col justify-between ${unlocked ? 'bg-white border-indigo-200' : 'bg-slate-100 border-slate-200 silhouette'}`;
+        card.innerHTML = `
+          <div>
+            <div class="w-20 h-20 mx-auto flex items-center justify-center">${getPetArt(item.key)}</div>
+            <div class="text-[10px] font-extrabold uppercase mt-1 ${item.rarity === 'SECRET' ? 'text-purple-700' : item.rarity === 'LEGENDARY' ? 'text-orange-600' : item.rarity === 'RARE' ? 'text-sky-600' : 'text-slate-500'}">${item.rarity} • ${item.odds}</div>
+            <div class="font-display font-bold text-sm text-slate-800">${unlocked ? item.name : '???'}</div>
+            <div class="text-[10px] font-bold text-slate-500 mt-0.5">${unlocked ? item.skill : 'Summon to unlock!'}</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function setActionsEnabled(enabled) {
+      ['btn-food', 'btn-water', 'btn-play', 'btn-special', 'btn-pass'].forEach(id => {
+        el(id).disabled = !enabled;
+      });
+    }
+
+    function logMsg(html, cls = 'text-slate-100') {
+      const log = el('activity-log');
+      const p = document.createElement('p');
+      p.className = cls;
+      p.innerHTML = html;
+      log.appendChild(p);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function triggerPetAnim(cls, ms = 600) {
+      const wrap = el('pet-avatar-wrap');
+      wrap.classList.remove('act-chomp', 'act-gulp', 'act-play', 'act-special', 'act-tap');
+      void wrap.offsetWidth;
+      wrap.classList.add(cls);
+      setTimeout(() => wrap.classList.remove(cls), ms);
+    }
+
+    function showFloatingPopup(text, color, offsetX = 0, offsetY = 0) {
+      const stage = el('pet-stage');
+      const div = document.createElement('div');
+      div.className = 'stat-popup';
+      div.textContent = text;
+      div.style.color = color;
+      div.style.left = `calc(50% + ${offsetX}px)`;
+      div.style.top = `calc(50% + ${offsetY}px)`;
+      stage.appendChild(div);
+      setTimeout(() => div.remove(), 1250);
+    }
+
+    function showSkillBanner(text) {
+      const stage = el('pet-stage');
+      const b = document.createElement('div');
+      b.className = 'skill-banner bg-purple-900/90 text-amber-200 font-display font-bold text-sm px-4 py-1.5 rounded-full border-2 border-amber-300 shadow-lg whitespace-nowrap';
+      b.textContent = `✨ ${text}`;
+      stage.appendChild(b);
+      setTimeout(() => b.remove(), 1850);
+    }
+
+    function triggerDayNightSweep() {
+      const ov = el('day-night-overlay');
+      const arc = el('sun-moon-arc');
+      ov.classList.remove('sweep'); arc.classList.remove('sweep');
+      void ov.offsetWidth;
+      ov.classList.add('sweep'); arc.classList.add('sweep');
+    }
+
+    function updateUI() {
+      if (!activePet) return;
+      el('pet-title').textContent = activePet.name;
+      el('pet-species').textContent = activePet.species;
+      el('pet-age').textContent = activePet.age;
+      el('turn-badge').textContent = `Age: ${activePet.age} turns`;
+      el('skill-desc').textContent = activePet.skillDesc;
+
+      const rb = el('rarity-badge');
+      rb.textContent = activePet.rarity;
+      rb.className = `text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full text-white ${
+        activePet.rarity === 'SECRET' ? 'secret-shimmer' :
+        activePet.rarity === 'LEGENDARY' ? 'bg-orange-500' :
+        activePet.rarity === 'RARE' ? 'bg-sky-500' : 'bg-slate-600'
+      }`;
+
+      el('val-health').textContent = `${activePet.health} / 100`;
+      el('bar-health').style.width = `${activePet.health}%`;
+      el('val-hunger').textContent = `${activePet.hunger} / 100`;
+      el('bar-hunger').style.width = `${activePet.hunger}%`;
+      el('val-thirst').textContent = `${activePet.thirst} / 100`;
+      el('bar-thirst').style.width = `${activePet.thirst}%`;
+      el('val-happy').textContent = `${activePet.happiness} / 100`;
+      el('bar-happy').style.width = `${activePet.happiness}%`;
+
+      el('shield-food').textContent = `🛡️ ${activePet.foodProtectedTurns}`;
+      el('shield-water').textContent = `🛡️ ${activePet.waterProtectedTurns}`;
+      el('shield-happy').textContent = `🛡️ ${activePet.happinessProtectedTurns}`;
+
+      el('ring-food').style.opacity = activePet.foodProtectedTurns > 0 ? '1' : '0';
+      el('ring-water').style.opacity = activePet.waterProtectedTurns > 0 ? '1' : '0';
+      el('ring-happy').style.opacity = activePet.happinessProtectedTurns > 0 ? '1' : '0';
+
+      const dep = activePet.isDepressed();
+      el('mood-badge').classList.toggle('hidden', !dep);
+      el('depressed-cloud').classList.toggle('hidden', !dep);
+      el('pet-avatar-wrap').classList.toggle('pet-depressed', dep && activePet.health > 0);
+      el('pet-avatar-wrap').classList.toggle('pet-low-hp', activePet.health > 0 && activePet.health <= 30);
+      el('low-hp-vignette').classList.toggle('active', activePet.health > 0 && activePet.health <= 30);
+
+      if (dep && !wasDepressed && activePet.health > 0) SFX.depressed();
+      wasDepressed = dep;
+
+      if (activePet.health <= 0) {
+        setActionsEnabled(false);
+        el('pet-avatar-wrap').classList.remove('pet-idle', 'pet-low-hp');
+        el('pet-avatar-wrap').classList.add('act-faint');
+        el('gameover-title').textContent = `Oh no! ${activePet.name} passed away.`;
+        el('gameover-sub').textContent = `Lived to be ${activePet.age} turns old.`;
+        el('gameover-overlay').classList.remove('hidden');
+        SFX.faint();
+      }
+    }
+
+    function finishTurn() {
+      activePet.tick();
+      activePet.ageUp();
+      updateUI();
+    }
+
+    // =========================================================================
+    // 5. SNOWFALL & PARTICLE VFX CANVASES
+    // =========================================================================
+    const snowCanvas = el('snow-canvas');
+    const snowCtx = snowCanvas.getContext('2d');
+    const vfxCanvas = el('vfx-canvas');
+    const vfxCtx = vfxCanvas.getContext('2d');
+
+    function resizeCanvases() {
+      snowCanvas.width = vfxCanvas.width = window.innerWidth;
+      snowCanvas.height = vfxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+
+    const snowflakes = Array.from({ length: 55 }, () => ({
+      x: Math.random() * window.innerWidth,
+      y: Math.random() * window.innerHeight,
+      r: 1.5 + Math.random() * 2.8,
+      s: 0.4 + Math.random() * 1.1,
+      d: Math.random() * Math.PI * 2
+    }));
+
+    let particles = [];
+
+    function getStageCenter() {
+      const r = el('pet-stage').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    function getCapsuleCenter() {
+      const r = el('capsule-icon').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+
+    function spawnParticles(x, y, count, palette, mode = 'burst') {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = mode === 'float' ? 1.5 + Math.random() * 2 : 2.5 + Math.random() * 5.5;
+        const token = palette[Math.floor(Math.random() * palette.length)];
+        particles.push({
+          x, y,
+          vx: mode === 'float' ? (Math.random() - 0.5) * 2.4 : Math.cos(angle) * speed,
+          vy: mode === 'fountain' ? -4 - Math.random() * 4 : (mode === 'float' ? -2.2 - Math.random() * 2 : Math.sin(angle) * speed - 1),
+          life: 1,
+          decay: 0.015 + Math.random() * 0.018,
+          token,
+          isColor: token.startsWith('#'),
+          size: token.startsWith('#') ? 5 + Math.random() * 5 : 18 + Math.random() * 10
+        });
+      }
+    }
+
+    function applySpecialVFX(colors) {
+      const c = getStageCenter();
+      spawnParticles(c.x, c.y, 26, colors || ['✨', '⭐', '#facc15']);
+    }
+
+    function animationLoop() {
+      snowCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+      snowCtx.fillStyle = 'rgba(255,255,255,0.78)';
+      snowflakes.forEach(f => {
+        f.y += f.s; f.d += 0.015; f.x += Math.sin(f.d) * 0.4;
+        if (f.y > snowCanvas.height) { f.y = -5; f.x = Math.random() * snowCanvas.width; }
+        snowCtx.beginPath(); snowCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2); snowCtx.fill();
+      });
+
+      vfxCtx.clearRect(0, 0, vfxCanvas.width, vfxCanvas.height);
+      particles = particles.filter(p => p.life > 0);
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.09; p.life -= p.decay;
+        vfxCtx.save();
+        vfxCtx.globalAlpha = Math.max(0, p.life);
+        if (p.isColor) {
+          vfxCtx.fillStyle = p.token;
+          vfxCtx.beginPath(); vfxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2); vfxCtx.fill();
+        } else {
+          vfxCtx.font = `${p.size}px serif`;
+          vfxCtx.textAlign = 'center';
+          vfxCtx.fillText(p.token, p.x, p.y);
+        }
+        vfxCtx.restore();
+      });
+
+      requestAnimationFrame(animationLoop);
+    }
+
+    // =========================================================================
+    // 6. EVENT LISTENERS (Summon, Tap Pet, Actions, Audio Toolbar, Pet Dex)
+    // =========================================================================
+    // Populate twinkling top fairy lights
+    (function buildFairyLights() {
+      const wrap = el('fairy-lights');
+      if (!wrap) return;
+      const colors = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f472b6'];
+      for (let i = 0; i < 18; i++) {
+        const b = document.createElement('span');
+        b.className = 'fairy-bulb';
+        const c = colors[i % colors.length];
+        b.style.background = c;
+        b.style.boxShadow = `0 0 10px ${c}`;
+        b.style.animationDelay = `${(i % 5) * 0.22}s`;
+        wrap.appendChild(b);
+      }
+    })();
+
+    // Soft bell tick on button hover
+    document.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('mouseenter', () => {
+        if (!btn.disabled) SFX.hover();
+      });
+    });
+
+    el('btn-mute').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      el('mute-icon').textContent = soundEnabled ? '🔔' : '🔕';
+      el('mute-label').textContent = soundEnabled ? 'SFX On' : 'SFX Off';
+      if (soundEnabled) SFX.hover();
+    });
+
+    el('btn-music').addEventListener('click', () => toggleMusic());
+
+    el('volume-slider').addEventListener('input', (e) => {
+      masterVolume = Number(e.target.value) / 100;
+      if (masterGain && audioCtx) {
+        masterGain.gain.setValueAtTime(masterVolume, audioCtx.currentTime);
+      }
+    });
+
+    el('pet-stage').addEventListener('click', (e) => {
+      if (!activePet || activePet.health <= 0) return;
+      SFX.tap();
+      triggerPetAnim('act-tap', 420);
+      const rect = el('pet-stage').getBoundingClientRect();
+      spawnParticles(e.clientX, e.clientY, 10, ['❤️', '✨', '💕', '⭐'], 'float');
+      showFloatingPopup('Cute! ♥', '#ec4899', e.clientX - (rect.left + rect.width / 2), -24);
+    });
+
+    el('btn-summon').addEventListener('click', () => {
+      if (isSummoning) return;
+      const name = el('pet-name-input').value.trim();
+      if (!name) {
+        el('name-error').classList.remove('hidden');
+        return;
+      }
+      el('name-error').classList.add('hidden');
+      isSummoning = true;
+      setActionsEnabled(false);
+      el('btn-summon').disabled = true;
+      el('gameover-overlay').classList.add('hidden');
+      el('pet-avatar-wrap').classList.remove('act-faint');
+      el('pet-avatar-wrap').classList.add('pet-idle');
+
+      const cap = el('capsule-icon');
+      const txt = el('capsule-text');
+      cap.textContent = '🎁';
+      cap.classList.add('capsule-shake');
+      txt.textContent = 'Shaking capsule...';
+      logMsg('Shaking capsule...', 'text-amber-200');
+      SFX.shake();
+
+      setTimeout(() => {
+        cap.classList.remove('capsule-shake');
+        cap.classList.add('capsule-glow');
+        txt.textContent = 'Glowing aura...';
+        logMsg('Glowing aura...', 'text-sky-300');
+        SFX.shake();
+      }, 650);
+
+      setTimeout(() => {
+        cap.classList.remove('capsule-glow');
+        txt.textContent = 'Opening capsule!';
+        logMsg('Opening capsule!', 'text-fuchsia-300');
+
+        activePet = rollGachaPet(name);
+        wasDepressed = false;
+        discovered.add(activePet.key);
+        el('dex-count').textContent = discovered.size;
+
+        el('pet-avatar').innerHTML = getPetArt(activePet.key);
+        el('pet-avatar-wrap').classList.remove('pop-in');
+        void el('pet-avatar-wrap').offsetWidth;
+        el('pet-avatar-wrap').classList.add('pop-in');
+
+        const c1 = getCapsuleCenter();
+        const c2 = getStageCenter();
+        const burstColors = activePet.rarity === 'SECRET'
+          ? ['#8e24aa', '#ec4899', '#facc15', '🌈', '✨', '👑']
+          : activePet.rarity === 'LEGENDARY'
+          ? ['#f97316', '#facc15', '🔥', '⭐', '✨']
+          : activePet.rarity === 'RARE'
+          ? ['#0ea5e9', '#38bdf8', '💎', '✨']
+          : ['#cbd5e1', '#94a3b8', '⭐', '🎉'];
+        spawnParticles(c1.x, c1.y, 24, burstColors);
+        spawnParticles(c2.x, c2.y, 22, burstColors);
+
+        SFX.reveal(activePet.rarity);
+        cap.textContent = '✨';
+        txt.textContent = `Summoned ${activePet.rarity} ${activePet.species}!`;
+        logMsg(`🎉 <b>${activePet.name}</b> summoned! (${activePet.rarity} ${activePet.species})`, 'text-emerald-300');
+
+        setActionsEnabled(true);
+        el('btn-summon').disabled = false;
+        isSummoning = false;
+        updateUI();
+      }, 1350);
+    });
+
+    el('btn-food').addEventListener('click', () => {
+      if (!activePet || activePet.health <= 0) return;
+      SFX.chomp();
+      triggerPetAnim('act-chomp', 600);
+      const res = activePet.feed('food');
+      const c = getStageCenter();
+      spawnParticles(c.x, c.y, 16, ['🍎', '🍪', '🥕', '✨', '#fb923c'], 'fountain');
+      showFloatingPopup(res.popup, res.color, 0, -28);
+      logMsg(res.msg, 'text-orange-200');
+      finishTurn();
+    });
+
+    el('btn-water').addEventListener('click', () => {
+      if (!activePet || activePet.health <= 0) return;
+      SFX.splash();
+      triggerPetAnim('act-gulp', 600);
+      const res = activePet.feed('water');
+      const c = getStageCenter();
+      spawnParticles(c.x, c.y, 18, ['💧', '💦', '🫧', '#38bdf8'], 'fountain');
+      showFloatingPopup(res.popup, res.color, 0, -28);
+      logMsg(res.msg, 'text-sky-200');
+      finishTurn();
+    });
+
+    el('btn-play').addEventListener('click', () => {
+      if (!activePet || activePet.health <= 0) return;
+      SFX.play();
+      triggerPetAnim('act-play', 720);
+      const res = activePet.play();
+      const c = getStageCenter();
+      spawnParticles(c.x, c.y, 20, ['🎉', '❤️', '⭐', '#22c55e', '#facc15']);
+      showFloatingPopup(res.popup, res.color, 0, -32);
+      logMsg(res.msg, 'text-emerald-200');
+      finishTurn();
+    });
+
+    el('btn-special').addEventListener('click', () => {
+      if (!activePet || activePet.health <= 0) return;
+      SFX.special(activePet.key);
+      triggerPetAnim('act-special', 850);
+      const res = activePet.useSpecialAbility();
+      applySpecialVFX(res.vfx);
+      showSkillBanner(res.banner);
+      logMsg(res.msg, 'text-fuchsia-200');
+      finishTurn();
+    });
+
+    el('btn-pass').addEventListener('click', () => {
+      if (!activePet || activePet.health <= 0) return;
+      SFX.tick();
+      triggerDayNightSweep();
+      logMsg('<i>Time passed...</i>', 'text-slate-300');
+      finishTurn();
+    });
+
+    el('btn-restart').addEventListener('click', () => {
+      el('gameover-overlay').classList.add('hidden');
+      el('pet-name-input').focus();
+    });
+
+    // Pet Dex Modal
+    el('btn-open-dex').addEventListener('click', () => {
+      renderDexGrid();
+      el('dex-modal').classList.remove('hidden');
+    });
+
+    el('btn-close-dex').addEventListener('click', () => el('dex-modal').classList.add('hidden'));
+    el('dex-modal').addEventListener('click', (e) => {
+      if (e.target === el('dex-modal')) el('dex-modal').classList.add('hidden');
+    });
+
+    // Start background animation loop
+    window.onload = () => animationLoop();
+  </script>
+</body>
+</html>
